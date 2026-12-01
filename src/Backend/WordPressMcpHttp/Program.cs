@@ -2,6 +2,7 @@ using McpToolkit;
 using ModelContextProtocol.Protocol;
 using Serilog;
 using Serilog.Events;
+using System.Reflection;
 using System.Threading.RateLimiting;
 using WordPressMcpHttp;
 using WordPressMcpHttp.Endpoints;
@@ -139,7 +140,11 @@ app.UseWhen(
 app.MapApiKeyEndpoints();
 app.MapMcp("/mcp");
 
-// Liveness para container/orquestrador — aberto, fora dos prefixos protegidos.
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+// Liveness para container/orquestrador — aberto, fora dos prefixos protegidos. Também informa a versão
+// (<Version> do .csproj), exibida na página de geração da key.
+var appVersion = (typeof(Program).Assembly
+    .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "")
+    .Split('+')[0];
+app.MapGet("/health", () => Results.Ok(new { status = "ok", version = appVersion }));
 
 app.Run();
