@@ -3,8 +3,10 @@
     <File Path=".env.example" />
     <File Path=".gitignore" />
     <File Path="CLAUDE.md" />
+    <File Path="Dockerfile" />
     <File Path="README.md" />
   </Folder>
+  <Folder Name="/src/" />
   <Folder Name="/src/Backend/">
     <Project Path="src/Backend/GeraApiKey/GeraApiKey.csproj" />
     <Project Path="src/Backend/McpToolkit/McpToolkit.csproj" />

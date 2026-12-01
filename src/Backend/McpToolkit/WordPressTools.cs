@@ -33,9 +33,20 @@ public sealed class WordPressTools(WordPressClient wp)
         }.ToJsonString();
     }
 
-    [McpServerTool(Title = "Usuário autenticado", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = true), Description("Retorna o usuário WordPress dono das credenciais em uso (id, nome, e-mail, papéis e capacidades). Útil para saber o que as credenciais podem fazer.")]
-    public async Task<string> get_current_user(CancellationToken ct = default) =>
-        WordPressArgs.Result(await wp.GetAsync("wp/v2/users/me", WordPressArgs.Query(("context", "edit")), ct));
+    [McpServerTool(Title = "Usuário autenticado", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = true), Description("Retorna o usuário WordPress dono das credenciais em uso (id, nome, e-mail, papéis e capacidades), além de availableTools/unavailableTools: quais ferramentas deste MCP o usuário pode ou não usar. Útil para saber o que as credenciais podem fazer.")]
+    public async Task<string> get_current_user(CancellationToken ct = default)
+    {
+        var response = await wp.GetAsync("wp/v2/users/me", WordPressArgs.Query(("context", "edit")), ct);
+        if (response.Data is not JsonObject user)
+            return WordPressArgs.Result(response);
+
+        var permissions = WordPressPermissions.Parse(user);
+        var (available, unavailable) = ToolPermissions.SplitTools(
+            new[] { nameof(site_info), nameof(get_current_user) }.Concat(ToolPermissions.KnownTools), permissions.Capabilities);
+        user["availableTools"] = new JsonArray(available.Select(t => (JsonNode?)t).ToArray());
+        user["unavailableTools"] = new JsonArray(unavailable.Select(t => (JsonNode?)t).ToArray());
+        return WordPressArgs.Result(response);
+    }
 
     // ---------- Posts e páginas ----------
 

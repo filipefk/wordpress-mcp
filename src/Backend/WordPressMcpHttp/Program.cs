@@ -1,4 +1,5 @@
 using McpToolkit;
+using ModelContextProtocol.Protocol;
 using Serilog;
 using Serilog.Events;
 using System.Threading.RateLimiting;
@@ -44,6 +45,7 @@ builder.Services.AddSingleton<IRequestContext, HttpRequestContext>();
 builder.Services.AddHttpClient(WordPressClient.HttpClientName, client =>
     client.Timeout = TimeSpan.FromSeconds(Math.Max(configuration.GetValue("WordPress:TimeoutSeconds", 60), 1)));
 builder.Services.AddSingleton<WordPressClient>();
+builder.Services.AddSingleton<WordPressPermissions>();
 
 // Limite por IP. Tem de ser o GlobalLimiter, e não RequireRateLimiting no endpoint: os UseWhen de
 // autenticação rodam antes do roteamento, então uma política por endpoint só seria avaliada depois do 401.
@@ -68,10 +70,42 @@ builder.Services.AddRateLimiter(rateLimiter =>
     });
 });
 
+// As tools e as instruções seguem as capacidades do usuário WordPress das credenciais: o agente só vê o que o
+// usuário consegue fazer (ex.: um Editor não vê usuários, configurações, plugins nem temas) e, se chamar uma
+// tool oculta, recebe a explicação sem a requisição chegar ao WordPress.
 builder.Services
     .AddMcpServer()
-    .WithHttpTransport()
-    .WithTools<WordPressTools>();
+    .WithHttpTransport(transport => transport.ConfigureSessionOptions = async (httpContext, options, ct) =>
+    {
+        var user = await httpContext.RequestServices.GetRequiredService<WordPressPermissions>().GetAsync(ct);
+        if (user is not null)
+            options.ServerInstructions = ToolPermissions.BuildInstructions(user);
+    })
+    .WithTools<WordPressTools>()
+    .WithRequestFilters(filters => filters
+        .AddListToolsFilter(next => async (context, ct) =>
+        {
+            var result = await next(context, ct);
+            var user = await context.Services!.GetRequiredService<WordPressPermissions>().GetAsync(ct);
+            if (user is not null)
+                result.Tools = result.Tools.Where(t => ToolPermissions.IsAllowed(t.Name, user.Capabilities)).ToList();
+            return result;
+        })
+        .AddCallToolFilter(next => async (context, ct) =>
+        {
+            var tool = context.Params?.Name;
+            var user = await context.Services!.GetRequiredService<WordPressPermissions>().GetAsync(ct);
+            if (user is null || ToolPermissions.IsAllowed(tool, user.Capabilities))
+                return await next(context, ct);
+
+            var registered = context.Server.ServerOptions.ToolCollection?.Select(t => t.ProtocolTool.Name) ?? [];
+            var (available, _) = ToolPermissions.SplitTools(registered, user.Capabilities);
+            return new CallToolResult
+            {
+                IsError = true,
+                Content = [new TextContentBlock { Text = ToolPermissions.BuildDeniedMessage(tool!, user, available) }]
+            };
+        }));
 
 var app = builder.Build();
 

@@ -18,9 +18,11 @@ Segue o mesmo modelo de `../oracle-mcp-http`: host ASP.NET fino + `McpToolkit` (
 - `src/Backend/McpToolkit` — lógica e tools:
   - `WordPressTools` — classe `[McpServerToolType]` com as tools (posts/páginas, mídia, taxonomias, comentários, usuários, configurações, plugins/temas, site e `wp_rest_request` genérica).
   - `WordPressClient` — `HttpClient` (via `IHttpClientFactory`, cliente nomeado `wordpress`) que monta Basic Auth por requisição, lê `X-WP-Total`/`X-WP-TotalPages` e converte erros do WordPress em `InvalidOperationException` em pt-BR.
+  - `ToolPermissions` — mapa tool → capacidades do WordPress exigidas (qualquer uma basta; tool fora do mapa é sempre permitida) e textos de instruções/erro. Tool nova precisa entrar nesse mapa.
+  - `WordPressPermissions` — lê `roles`/`capabilities` de `wp/v2/users/me?context=edit` com cache de 5 min (chave = SHA-256 de url+usuário+senha); devolve `null` em falha, e aí nada é filtrado.
   - `WordPressArgs` — helpers de query string/corpo JSON; `WordPressCredentials`, `WordPressOptions`, `IRequestContext`.
 - `src/Backend/WordPressMcpHttp` — host:
-  - `Program.cs` — Serilog, rate limit global por IP, `AddMcpServer().WithHttpTransport().WithTools<WordPressTools>()`, `/mcp`, `/health`.
+  - `Program.cs` — Serilog, rate limit global por IP, `AddMcpServer().WithHttpTransport().WithTools<WordPressTools>()`, `/mcp`, `/health`. `ConfigureSessionOptions` monta `ServerInstructions` com o papel do usuário; filtros `AddListToolsFilter`/`AddCallToolFilter` escondem e bloqueiam tools sem capacidade.
   - `McpApiKey` — único lugar que conhece a ordem dos valores da key: `[mcpApiKey, wpUrl, wpUser, applicationPassword]`.
   - `Middleware/McpApiKeyMiddleware` — valida `x-api-key` contra `McpAuth:ApiKeys` (fail-closed, comparação em tempo constante).
   - `Middleware/McpTrafficLoggingMiddleware` — loga tráfego de `/mcp` mascarando `x-api-key`/`Authorization` e campos de senha.

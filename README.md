@@ -60,6 +60,31 @@ claude mcp add --transport http wordpress http://localhost:5465/mcp --header "x-
 
 Listas retornam `{total, totalPages, items}`. `create_post` cria como rascunho; exclusões vão para a lixeira, salvo `force=true`.
 
+### Tools por capacidade do usuário
+
+O servidor lê as capacidades reais do usuário das credenciais (`wp/v2/users/me?context=edit`, que qualquer usuário pode consultar sobre si mesmo) e:
+
+- **filtra o `tools/list`**: o agente só vê as tools que o usuário consegue usar;
+- **envia instruções da sessão** dizendo quem é o usuário, o papel e as áreas permitidas e proibidas, para o agente explicar a limitação em vez de só falhar;
+- **bloqueia a chamada de uma tool oculta** com uma mensagem explicativa, sem a requisição chegar ao WordPress;
+- inclui `availableTools`/`unavailableTools` na resposta de `get_current_user`.
+
+| Tools | Capacidade exigida |
+|---|---|
+| `site_info`, `get_current_user` | nenhuma |
+| `list_posts`, `get_post`, `create_post`, `update_post`, `list_categories`, `list_tags` | `edit_posts` |
+| `delete_post` | `delete_posts` |
+| tools de mídia | `upload_files` |
+| `create_category`, `create_tag` | `manage_categories` |
+| `list_comments`, `update_comment`, `delete_comment` | `moderate_comments` |
+| `create_comment` | `read` |
+| `list_users`, `get_user` | `list_users` |
+| `get_settings`, `update_settings`, `wp_rest_request` | `manage_options` |
+| `list_plugins` | `activate_plugins` |
+| `list_themes` | `switch_themes` |
+
+Com isso, é possível criar no WordPress usuários com papéis restritos (ex.: um *Editor* só para postagens) e gerar uma API Key para cada um. As capacidades ficam em cache por 5 minutos. Se não for possível lê-las (credenciais inválidas, site fora do ar ou endpoint de usuários bloqueado por plugin), nada é filtrado e o erro real aparece na chamada da tool.
+
 ## Configuração
 
 ```json
