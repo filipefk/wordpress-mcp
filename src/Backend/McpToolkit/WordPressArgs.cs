@@ -18,6 +18,43 @@ internal static partial class WordPressArgs
         return restBase;
     }
 
+    [GeneratedRegex("^[a-z0-9-]+/[a-z0-9-]+$")]
+    private static partial Regex AbilityNameRegex();
+
+    public static string AbilityName(string? value)
+    {
+        var name = value?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (!AbilityNameRegex().IsMatch(name))
+            throw new InvalidOperationException($"Nome de ability inválido '{value}': use o formato 'namespace/nome', ex.: refere-feedback/listar-avaliacoes.");
+        return name;
+    }
+
+    // Converte um JSON em parâmetros de query no formato do PHP (input[chave]=valor, input[lista][0]=valor),
+    // que é como a REST API do WordPress recebe objetos em requisições GET/DELETE.
+    public static void FlattenQuery(IDictionary<string, string?> query, string prefix, JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject obj:
+                foreach (var (key, value) in obj)
+                    FlattenQuery(query, $"{prefix}[{key}]", value);
+                break;
+            case JsonArray array:
+                for (var i = 0; i < array.Count; i++)
+                    FlattenQuery(query, $"{prefix}[{i}]", array[i]);
+                break;
+            case JsonValue value when value.GetValueKind() == JsonValueKind.String:
+                query[prefix] = value.GetValue<string>();
+                break;
+            case JsonValue value when value.GetValueKind() is JsonValueKind.True or JsonValueKind.False:
+                query[prefix] = value.GetValueKind() == JsonValueKind.True ? "true" : "false";
+                break;
+            case JsonValue value:
+                query[prefix] = value.ToJsonString();
+                break;
+        }
+    }
+
     public static Dictionary<string, string?> Query(params (string Key, object? Value)[] items)
     {
         var query = new Dictionary<string, string?>();

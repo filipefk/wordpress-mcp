@@ -5,7 +5,8 @@ Servidor [MCP](https://modelcontextprotocol.io) em .NET 10 que permite a um assi
 ## Recursos
 
 - Tools para posts, páginas e tipos customizados, mídia, categorias, tags, comentários, usuários, configurações, plugins e temas.
-- `wp_rest_request`: chamada genérica a qualquer rota `/wp-json/...` (WooCommerce, ACF, Yoast, Abilities API...).
+- `list_abilities` e `run_ability`: descobrem e executam as abilities da Abilities API (WordPress 6.9+) que os plugins registram; liberadas a qualquer usuário, pois o WordPress aplica a permissão de cada ability.
+- `wp_rest_request`: chamada genérica a qualquer rota `/wp-json/...` (WooCommerce, ACF, Yoast...).
 - Multi-site: as credenciais do WordPress vão dentro da API key (`x-api-key`); cada cliente aponta para o seu site.
 - Tela para gerar/decodificar a key e testar a conexão.
 
@@ -56,9 +57,12 @@ claude mcp add --transport http wordpress http://localhost:5465/mcp --header "x-
 | `list_comments`, `create_comment`, `update_comment`, `delete_comment` | Comentários e moderação |
 | `list_users`, `get_user` | Usuários |
 | `get_settings`, `update_settings`, `list_plugins`, `list_themes` | Administração (exige administrador) |
+| `list_abilities`, `run_ability` | Abilities da Abilities API (`wp-abilities/v1`) |
 | `wp_rest_request` | Qualquer rota da REST API |
 
 Listas retornam `{total, totalPages, items}`. `create_post` cria como rascunho; exclusões vão para a lixeira, salvo `force=true`.
+
+`run_ability` recebe o nome da ability (`namespace/nome`) e a entrada em `input_json`. O método HTTP sai das anotações da ability, como o WordPress exige: `readonly` usa GET (entrada na query, no formato `input[chave]=valor`), destrutiva e idempotente usa DELETE, e as demais usam POST com `{"input": ...}` no corpo.
 
 ### Tools por capacidade do usuário
 
@@ -78,6 +82,7 @@ O servidor lê as capacidades reais do usuário das credenciais (`wp/v2/users/me
 | `create_category`, `create_tag` | `manage_categories` |
 | `list_comments`, `update_comment`, `delete_comment` | `moderate_comments` |
 | `create_comment` | `read` |
+| `list_abilities`, `run_ability` | `read` (o WordPress ainda checa a permissão de cada ability) |
 | `list_users`, `get_user` | `list_users` |
 | `get_settings`, `update_settings`, `wp_rest_request` | `manage_options` |
 | `list_plugins` | `activate_plugins` |

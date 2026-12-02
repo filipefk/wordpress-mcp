@@ -16,7 +16,7 @@ Segue o mesmo modelo de `../oracle-mcp-http`: host ASP.NET fino + `McpToolkit` (
 
 - `src/Backend/GeraApiKey` — `ApiKeyGenerator`: junta uma lista de strings numa key segura para header (ofuscação, não criptografia). Copiado sem alterações do oracle-mcp-http.
 - `src/Backend/McpToolkit` — lógica e tools:
-  - `WordPressTools` — classe `[McpServerToolType]` com as tools (posts/páginas, mídia, taxonomias, comentários, usuários, configurações, plugins/temas, site e `wp_rest_request` genérica).
+  - `WordPressTools` — classe `[McpServerToolType]` com as tools (posts/páginas, mídia, taxonomias, comentários, usuários, configurações, plugins/temas, site, abilities e `wp_rest_request` genérica). `list_abilities`/`run_ability` exigem só `read` no mapa: quem decide é o `permission_callback` de cada ability no WordPress. `run_ability` lê a ability antes para escolher o método pelas anotações (readonly → GET com `input[...]` na query via `WordPressArgs.FlattenQuery`; destrutiva+idempotente → DELETE; demais → POST com `{input}`).
   - `WordPressClient` — `HttpClient` (via `IHttpClientFactory`, cliente nomeado `wordpress`) que monta Basic Auth por requisição, lê `X-WP-Total`/`X-WP-TotalPages` e converte erros do WordPress em `InvalidOperationException` em pt-BR.
   - `ToolPermissions` — mapa tool → capacidades do WordPress exigidas (qualquer uma basta; tool fora do mapa é sempre permitida) e textos de instruções/erro. Tool nova precisa entrar nesse mapa.
   - `WordPressPermissions` — lê `roles`/`capabilities` de `wp/v2/users/me?context=edit` com cache de 5 min (chave = SHA-256 de url+usuário+senha); devolve `null` em falha, e aí nada é filtrado.

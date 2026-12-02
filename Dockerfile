@@ -24,6 +24,6 @@ EXPOSE 8080
 
 ENTRYPOINT ["dotnet", "WordPressMcpHttp.dll"]
 
-## docker build -t filipefk/wordpress-mcp:1.1.0 -t filipefk/wordpress-mcp:latest .
-## docker push filipefk/wordpress-mcp:1.1.0
+## docker build -t filipefk/wordpress-mcp:1.2.0 -t filipefk/wordpress-mcp:latest .
+## docker push filipefk/wordpress-mcp:1.2.0
 ## docker push filipefk/wordpress-mcp:latest

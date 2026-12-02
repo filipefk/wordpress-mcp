@@ -19,6 +19,8 @@ public static class ToolPermissions
         new("configurações do site", ["manage_options"], ["get_settings", "update_settings"]),
         new("plugins", ["activate_plugins"], ["list_plugins"]),
         new("temas", ["switch_themes"], ["list_themes"]),
+        // O WordPress aplica a permissão de cada ability (permission_callback) ao executá-la.
+        new("abilities da Abilities API (listar e executar; cada ability tem a própria permissão)", ["read"], ["list_abilities", "run_ability"]),
         new("requisições REST genéricas (wp_rest_request)", ["manage_options"], ["wp_rest_request"])
     ];
 

@@ -410,6 +410,67 @@ public sealed class WordPressTools(WordPressClient wp)
         CancellationToken ct = default) =>
         WordPressArgs.Result(await wp.GetAsync("wp/v2/themes", WordPressArgs.Query(("status", status)), ct));
 
+    // ---------- Abilities (Abilities API, WordPress 6.9+) ----------
+
+    [McpServerTool(Title = "Listar abilities", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = true), Description("Lista as abilities registradas no site (Abilities API do WordPress 6.9+, rota wp-abilities/v1), em formato resumido: nome, rótulo, descrição, categoria, anotações (readonly/destructive/idempotent) e o input_schema. Use para descobrir o que plugins expõem e depois chame run_ability. Retorna {total, totalPages, items}.")]
+    public async Task<string> list_abilities(
+        [Description("Slug da categoria para filtrar, ex.: refere-feedback (opcional)")] string? category = null,
+        [Description("Itens por página (1 a 100, padrão 50)")] int per_page = 50,
+        [Description("Número da página (padrão 1)")] int page = 1,
+        CancellationToken ct = default)
+    {
+        var query = WordPressArgs.Query(
+            ("category", category), ("per_page", Math.Clamp(per_page, 1, 100)), ("page", Math.Max(page, 1)));
+        var response = await wp.GetAsync("wp-abilities/v1/abilities", query, ct);
+        if (response.Data is not JsonArray abilities)
+            return WordPressArgs.ListResult(response);
+
+        var items = new JsonArray();
+        foreach (var ability in abilities.OfType<JsonObject>())
+            items.Add(new JsonObject
+            {
+                ["name"] = ability["name"]?.DeepClone(),
+                ["label"] = ability["label"]?.DeepClone(),
+                ["description"] = ability["description"]?.DeepClone(),
+                ["category"] = ability["category"]?.DeepClone(),
+                ["annotations"] = ability["meta"]?["annotations"]?.DeepClone(),
+                ["input_schema"] = ability["input_schema"]?.DeepClone()
+            });
+        return WordPressArgs.ListResult(response with { Data = items });
+    }
+
+    [McpServerTool(Title = "Executar ability", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = true), Description("Executa uma ability da Abilities API do WordPress (wp-abilities/v1/abilities/<nome>/run). O método HTTP é escolhido pelas anotações da ability (readonly = GET, destrutiva e idempotente = DELETE, demais = POST). O WordPress aplica a permissão de cada ability ao usuário das credenciais. Use list_abilities para ver nomes e input_schema. Abilities que não são readonly alteram dados — confirme com o usuário antes.")]
+    public async Task<string> run_ability(
+        [Description("Nome da ability, ex.: refere-feedback/listar-avaliacoes")] string name,
+        [Description("Objeto JSON com a entrada da ability, conforme o input_schema (opcional), ex.: {\"por_pagina\":20,\"tipo\":\"sugestao\"}")] string? input_json = null,
+        CancellationToken ct = default)
+    {
+        var abilityName = WordPressArgs.AbilityName(name);
+        var route = $"wp-abilities/v1/abilities/{abilityName}";
+        var definition = await wp.GetAsync(route, null, ct);
+        var annotations = definition.Data?["meta"]?["annotations"];
+        var readOnly = IsTrue(annotations?["readonly"]);
+        var destructive = IsTrue(annotations?["destructive"]);
+        var idempotent = IsTrue(annotations?["idempotent"]);
+        var method = readOnly ? HttpMethod.Get : destructive && idempotent ? HttpMethod.Delete : HttpMethod.Post;
+
+        var input = WordPressArgs.ParseObject(input_json, nameof(input_json));
+        WordPressResponse response;
+        if (method == HttpMethod.Post)
+        {
+            var body = input is null ? null : new JsonObject { ["input"] = input };
+            response = await wp.SendAsync(method, $"{route}/run", null, body, ct);
+        }
+        else
+        {
+            var query = new Dictionary<string, string?>();
+            if (input is not null)
+                WordPressArgs.FlattenQuery(query, "input", input);
+            response = await wp.SendAsync(method, $"{route}/run", query, null, ct);
+        }
+        return WordPressArgs.Result(response);
+    }
+
     // ---------- Genérica ----------
 
     [McpServerTool(Title = "Requisição REST genérica", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = true), Description("Faz uma chamada qualquer à REST API do WordPress (/wp-json/...), para rotas sem tool dedicada (WooCommerce, ACF, Yoast, menus, blocos, Abilities em wp-abilities/v1...). 'route' é relativa a /wp-json, ex.: 'wp/v2/menus', 'wc/v3/products', 'wp-abilities/v1/abilities'. GET lê; POST/PUT/PATCH/DELETE alteram dados — confirme com o usuário antes de alterar. Respostas de listas incluem total/totalPages quando o WordPress os informa.")]
@@ -452,6 +513,9 @@ public sealed class WordPressTools(WordPressClient wp)
             ("per_page", Math.Clamp(perPage, 1, 100)), ("page", Math.Max(page, 1)));
         return WordPressArgs.ListResult(await wp.GetAsync($"wp/v2/{restBase}", query, ct));
     }
+
+    private static bool IsTrue(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue<bool>(out var flag) && flag;
 
     private static string GuessMime(string fileName) =>
         Path.GetExtension(fileName).ToLowerInvariant() switch
